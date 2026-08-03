@@ -287,4 +287,54 @@ go build -o myapp
 
 ---
 
+### 2.7 代码格式化 —— `gofmt` / `goimports`
+
+Go 的格式化工具是官方统一、零配置的——不像 JS 社区那样 Prettier / ESLint / Standard 几十种风格打架。所有 Go 代码最终都是一个样子。
+
+#### 三个工具的关系
+
+| 工具 | 格式化 | 管理 import | 用法 |
+|------|--------|------------|------|
+| `gofmt -w .` | ✅ | ❌ | Go 安装自带的官方格式化器 |
+| `goimports -w .` | ✅ | ✅ | gofmt 的超集，自动加减 import |
+| `go fmt ./...` | ✅ | ❌ | go 命令的内置入口，底层调 gofmt |
+
+```bash
+# gofmt — 标准格式化，Go 安装自带，无需额外安装
+gofmt -w .                  # 格式化当前目录所有 .go 文件
+gofmt -w main.go            # 格式化单个文件
+gofmt -d .                  # 只显示差异，不写入（dry-run）
+
+# gofmt 配合 find — 格式化整个项目
+find . -name "*.go" -exec gofmt -w {} \;
+
+# goimports — 格式化 + 管理 import 行（推荐）
+go install golang.org/x/tools/cmd/goimports@latest
+goimports -w .              # 格式化 + 缺的 import 自动加，多的自动删
+
+# go fmt — go 命令内置，按包遍历
+go fmt ./...                # 等价于 gofmt -l -w
+```
+
+#### `gofmt` vs `goimports` 选择
+
+```
+日常开发 → goimports（省心，不用手动管 import）
+CI/脚本  → gofmt    （只格式化，不影响逻辑）
+快速检查 → gofmt -d （看差异但不改文件）
+```
+
+`goimports` 本质上就是 `gofmt` 包装了一层 import 管理——格式化结果完全一致。所以如果已经装了 `goimports`，不需要再单独用 `gofmt`。
+
+#### 为什么 Go 能统一格式化？
+
+1. **内置到语言工具链**：`gofmt` 随 Go 一起安装，不是社区选型的结果
+2. **没有配置项**：不像 Prettier 有一百个选项，`gofmt` 根本没有配置——Go 团队替你做好了所有风格决策
+3. **整个生态一致**：标准库、开源项目、公司代码——全是一个格式
+4. **争议终结者**：代码风格问题（tab vs space、大括号换行）不再有讨论空间
+
+> 💡 如果你用 VS Code + Go 扩展，保存时自动 `goimports` 已经配好了（见上一节的 settings.json），写完代码 ⌘+S 就行，不用手动跑命令。
+
+---
+
 [← 上一章：完整开发路径](01-quickstart.md) | [下一章：项目目录结构 →](03-project-structure.md)

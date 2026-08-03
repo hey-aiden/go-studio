@@ -164,10 +164,62 @@ b := make([]int, len(a))
 copy(b, a)                        // b 现在是独立副本
 ```
 
+#### Slice 常用操作速查
+
+```go
+import "slices"  // Go 1.21+ 标准库
+
+s := []int{3, 1, 4, 2}
+
+// 查找
+slices.Contains(s, 4)           // true — 是否包含
+
+// 排序
+slices.Sort(s)                  // [1, 2, 3, 4] — 原地排序
+slices.Reverse(s)               // [4, 3, 2, 1] — 原地反转
+slices.SortFunc(users, func(a, b User) int { return cmp.Compare(a.Age, b.Age) })
+
+// 插入、删除、替换
+s = slices.Insert(s, 2, 99)     // [1, 2, 99, 3, 4] — 在索引 2 插入 99
+s = slices.Delete(s, 1, 3)      // [1, 4] — 删除索引 [1, 3) 区间
+s = slices.Replace(s, 0, 2, 99) // [99, 3, 4] — 替换索引 [0, 2) 为 99
+
+// 拷贝
+s2 := slices.Clone(s)           // 浅拷贝（独立底层数组）
+
+// 去重（需先排序）
+slices.Sort(s)
+s = slices.Compact(s)           // 移除相邻重复
+
+// 裁剪容量
+s = slices.Clip(s)              // cap 裁剪到等于 len，释放多余内存
+
+// 比较
+slices.Equal(a, b)              // 元素逐个相等
+```
+
+Go 1.21 以前的手动写法：
+
+```go
+// 过滤（没有内置，自己写）
+var filtered []int
+for _, v := range s {
+    if v > 2 {
+        filtered = append(filtered, v)
+    }
+}
+
+// 查找（slices.Contains 出现前）
+found := false
+for _, v := range s {
+    if v == 4 { found = true; break }
+}
+```
+
 ```python
 # PY:   a = [1, 2, 3]; a.append(4); a.pop()
 # JS:   a.push(4); a.pop()
-# Go:   a = append(a, 4); 删除要手动
+# Go:   a = append(a, 4); slices.Delete(s, i, i+1) 或手动 append(s[:i], s[i+1:]...)
 ```
 
 #### Slice 的内部结构
@@ -184,6 +236,58 @@ append 时：
   - len < cap → 直接在底层数组上追加（共享！）
   - len == cap → 分配新数组，拷贝数据，追加（不共享了）
 ```
+
+**`append` 共享底层数组的坑（最常见的 slice 陷阱）：**
+
+```go
+// 初始切片：len=3, cap=5
+a := make([]int, 3, 5)
+a[0], a[1], a[2] = 1, 2, 3
+
+// append 一个元素，没超过 cap=5
+b := append(a, 4)
+// a=[1,2,3]  b=[1,2,3,4]  ← 同一个底层数组！
+
+a[0] = 999
+// a=[999,2,3]  b=[999,2,3,4]
+//                  ↑ b[0] 也变了！因为底层数组共享
+
+// 但如果 append 超过 cap，会脱离关系
+c := make([]int, 3, 3)
+c[0], c[1], c[2] = 10, 20, 30
+d := append(c, 40)   // cap=3 不够了 → 分配新数组
+c[0] = 999
+// c=[999,20,30]  d=[10,20,30,40]
+//                         ↑ d 没变，因为 append 时扩容了，d 指向了新数组
+```
+
+> 🛑 **关键**：`append` 返回的切片不一定独立——没超过 cap 就还是同一个底层数组。要彻底独立，用 `copy`：`dst := make([]int, len(src)); copy(dst, src)`。
+
+**二维切片（嵌套 append 的坑）：**
+
+```go
+multiList := [][]int{}
+list1 := []int{1, 2, 3}
+list2 := []int{4, 5, 6}
+
+// ❌ 这样 append 进去，list1 和 multiList[0] 共享底层数组
+multiList = append(multiList, list1, list2)
+list1[0] = 999
+fmt.Println(multiList[0][0]) // 999，跟着变了！
+
+// ✅ 正确做法：每一行都 make + copy，确保独立
+for _, row := range [][]int{list1, list2} {
+    clone := make([]int, len(row))
+    copy(clone, row)
+    multiList = append(multiList, clone)
+}
+// 或手写每一行：
+// row1 := make([]int, len(list1)); copy(row1, list1)
+// row2 := make([]int, len(list2)); copy(row2, list2)
+// multiList = append(multiList, row1, row2)
+```
+
+> 🛑 **Go 没有内置深拷贝**。`append` 只拷贝 slice 头（24 字节），不拷贝底层数据。二维切片的每一行都需要手动 `make` + `copy` 逐层处理。
 
 > ⚠️ **slice 的底层数组共享是 Go 新手最常见的坑**。`a[0:2]` 切片出来的 slice 和原 slice 共享同一个底层数组。不确定时，用 `copy()`。
 

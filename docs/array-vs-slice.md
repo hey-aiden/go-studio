@@ -1,5 +1,7 @@
 # Go 中 Array 和 Slice 的区别与设计动机
 
+初始值有长度的是Array，初始值无长度的是Slice
+
 ## 核心区别对比
 
 | 维度 | Array（数组） | Slice（切片） |
