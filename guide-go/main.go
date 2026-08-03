@@ -4,6 +4,7 @@ import (
 	"fmt"
 	// "go-guide/calculate"
 	useCalculate "go-guide/calculate" // 别名导入
+	"go-guide/typedefine"
 )
 
 func main() {
@@ -13,4 +14,7 @@ func main() {
 
 	todoList := AddTodo("Buy groceries")
 	fmt.Println(todoList)
+
+	// 类型使用
+	typedefine.UseBasic()
 }
