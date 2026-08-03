@@ -61,6 +61,15 @@ go run ./cmd/server
 
 `go run` 在临时目录编译后执行，不会在当前目录留下二进制文件。
 
+> ⚠️ **常见坑：`go run main.go` vs `go run .`**
+> 
+> ```bash
+> go run main.go   # ❌ 只编译 main.go 这一个文件！
+> go run .         # ✅ 编译当前目录下整个 main 包（所有 .go 文件一起）
+> ```
+> 
+> Go 的编译单位是**包**（同目录的所有 `.go` 文件），不是单个文件。如果你的 `main` 包拆成了多个文件（如 `main.go` + `todo.go`），用 `go run main.go` 会报 `undefined`，因为其他文件被忽略了。**记住：几乎永远用 `go run .`**。
+
 #### ② `go build` —— 编译成可执行文件
 
 ```bash

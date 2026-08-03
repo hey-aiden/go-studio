@@ -107,6 +107,13 @@ upx --best myserver
 
 ### 5.4 Makefile 封装
 
+Makefile 不是 Go 生态的一部分——**没有类似 `go mod init` 的命令来生成它，只能手动创建**一个叫 `Makefile`（注意大写 M，没有后缀）的文本文件。
+
+实际上很多 Go 项目根本不需要 Makefile，因为 `go build` / `go test` / `go run` 本身已经够简洁。Makefile 的价值在于：
+- 统一团队的构建命令（新人不用记 `-ldflags` 那一串）
+- 封装多平台构建（`make build-linux` 比手敲交叉编译命令方便）
+- CI/CD 中确保每次构建参数一致
+
 ```makefile
 # Makefile
 .PHONY: build run test clean

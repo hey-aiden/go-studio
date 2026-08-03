@@ -1,0 +1,32 @@
+# 编译产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# 测试覆盖率
+*.coverprofile
+coverage.out
+coverage.html
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+
+# 环境变量
+.env
+.env.local
+
+# 构建输出目录（配合 Makefile 的 BUILD_DIR）
+build/
+dist/
+bin/

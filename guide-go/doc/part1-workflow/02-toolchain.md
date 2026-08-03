@@ -5,7 +5,7 @@
 ### 2.1 三大概念的层级关系
 
 Go 的工具体系围绕三个概念展开：
-
+****
 | 层级 | 概念 | 作用 | 对标 Python |
 |------|------|------|-------------|
 | 版本管理 | `goenv` | 安装/切换不同 Go 版本 | `pyenv` |
@@ -40,6 +40,25 @@ goenv versions
 - `goenv` 的核心任务只有一个：**让不同的项目使用不同的 Go 版本**。
 - 它不管理第三方包；它只负责让 `go` 命令指向正确的 Go 安装。
 - `goenv local` 会在项目根目录创建 `.go-version` 文件，类似 `.python-version` 或 `.nvmrc`。
+
+#### 什么时候需要 `goenv rehash`？
+
+`goenv` 通过 **shim（垫片）** 机制工作：`goenv` 在 `PATH` 中插入一个 shims 目录，所有 Go 相关的命令（`go`、`gofmt`、`goimports` 等）都经过这个 shim 转发到正确版本的可执行文件。
+
+**当你安装了新的可执行文件后，需要运行 `goenv rehash` 来生成对应的 shim**，否则 shell 找不到这个命令：
+
+```bash
+# 需要 rehash 的场景：
+goenv rehash
+```
+
+| 场景 | 为什么需要 rehash |
+|------|-------------------|
+| `goenv install 1.xx.x` 之后 | 新版本的 Go 自带了 `go`、`gofmt` 等二进制，需要为新版本创建 shim |
+| `go install <tool>@latest` 之后 | 工具安装到了 `$GOPATH/bin`（或 `$GOBIN`），需要为新工具创建 shim |
+| 手动往 `$GOPATH/bin` 放了可执行文件 | 同上 |
+
+> 💡 **经验法则**：如果你 `go install` 了一个工具（如 `goimports`、`air`、`golangci-lint`），执行时报 `command not found`，十有八九是忘了 `goenv rehash`。这与 `pyenv rehash`、`rbenv rehash` 是同一个原理。
 
 > ⚠️ **Go 的向后兼容性极好**：Go 1.x 承诺兼容，1.21 写的代码大概率能在 1.23 上编译运行。不像 Python 2→3 那样需要大改。所以生产环境多数情况下系统自带的 Go 版本就够了，`goenv` 不是必需品。
 
@@ -90,12 +109,14 @@ go mod init github.com/yourname/my-project
 # 初始化一个 module
 go mod init github.com/yourname/my-project
 
-# 加依赖
+# 添加依赖（新依赖默认拿最新版本，等同于 @latest）
 go get github.com/gin-gonic/gin
-go get github.com/gin-gonic/gin@v1.9.0   # 指定版本
+go get github.com/gin-gonic/gin@latest    # 显式要求最新版本
+go get github.com/gin-gonic/gin@v1.9.0    # 指定版本
 
-# 只更新到最新小版本
-go get -u github.com/gin-gonic/gin
+# 升级已有依赖
+go get -u github.com/gin-gonic/gin        # 升级到最新的 minor 版本
+go get github.com/gin-gonic/gin@latest    # 强制升级到最新（无视兼容约束）
 
 # 清理不用的依赖，补齐缺失的
 go mod tidy
@@ -106,6 +127,24 @@ go mod graph
 # 把依赖下载到本地 vendor/ 目录（可选，用于离线构建）
 go mod vendor
 ```
+
+#### 模块路径是什么？
+
+`go mod init` 后面的参数叫做**模块路径（module path）**。它类似于 npm 的 package name，只是一个名字，**不要求对应真实存在的仓库或域名**：
+
+```bash
+go mod init hello                     # ✅ 最简单的，本地学习完全够用
+go mod init github.com/you/myproject   # ✅ 社区约定俗成的写法
+go mod init mycompany.io/myapp         # ✅ 自定义域名也行
+go mod init example                    # ✅ 随便写
+```
+
+**为什么大家都写 `github.com/xxx/xxx`？**
+
+1. **唯一性**：`github.com/yourname/project` 全球唯一，不会和别人重名
+2. **可发现性**：如果把代码推到 GitHub，别人直接 `go get github.com/yourname/project` 就能下载——Go 会根据模块路径去对应 URL 拉源码
+
+> 💡 **结论**：本地学习、临时项目写 `go mod init hello` 完全没问题。准备推 GitHub 时再按 `github.com/用户名/项目名` 格式来。
 
 #### `go.mod` 文件解读
 
@@ -133,10 +172,44 @@ github.com/gin-gonic/gin v1.10.0 h1:nTuyha1TYDUoKU38938Xd1...
 github.com/gin-gonic/gin v1.10.0/go.mod h1:U18H6X5cTknDJQ0hCnnQE1NRSAit+FF2D...
 ```
 
-- 每一行是 `模块 版本 哈希`
-- 用于验证下载的代码没有被篡改
+##### 怎么生成的？
+
+**自动生成，不需要手动创建。** 任何会解析依赖的命令都会自动更新 `go.sum`：
+
+| 触发命令 | 场景 |
+|----------|------|
+| `go get <pkg>` | 添加/升级依赖时 |
+| `go mod tidy` | 整理依赖时 |
+| `go build` / `go run` / `go test` | 编译/运行/测试时，如果需要下载新依赖 |
+
+只要运行这些命令，Go 就会自动下载依赖源码，计算哈希，写入 `go.sum`。
+
+##### 文件内容
+
+每一行是 `模块 版本 哈希`。每个模块版本有**两条记录**：
+
+- `/go.mod` 结尾的行 → 该模块自己的 `go.mod` 文件的哈希
+- 没有 `/go.mod` 的行 → 该模块完整源码包的哈希
+
+##### 为什么要两条哈希？
+
+防止两种攻击：
+1. **源码被篡改**：源码哈希对不上 → 你下载的代码和原作者发布的不一样
+2. **go.mod 被篡改**：假如攻击者替换了依赖的 `go.mod`，可以悄悄引入恶意间接依赖
+
+##### 和 `package-lock.json` / `uv.lock` 的区别
+
+| | `go.sum` | `package-lock.json` |
+|------|----------|-----|
+| 本质 | **校验和数据库**（只记录哈希） | 锁定文件（记录完整的依赖树和版本） |
+| 谁记录版本 | `go.mod` + `go.sum` 一起锁定 | `package-lock.json` 单独锁定 |
+| 可否手动编辑 | 可以，但通常不需要 | 不推荐 |
+
+##### 必须注意
+
 - **必须提交到 Git**，不能加 `.gitignore`
-- 功能等同于 `uv.lock` / `package-lock.json`
+- 不要手动编辑——让 Go 命令自动维护
+- 如果 `go.sum` 丢了，运行 `go mod tidy` 就会重新生成
 
 #### 依赖去哪儿了？
 
@@ -188,6 +261,8 @@ go build -o myapp
 | `golangci-lint` | `brew install golangci-lint` | 聚合 linter，Go 社区的 Ruff/ESLint |
 | `air` | `go install github.com/air-verse/air@latest` | 热重载（文件变更自动重新编译运行） |
 | `gotests` | `go install github.com/cweill/gotests/...@latest` | 自动生成测试代码骨架 |
+
+> ⚠️ 安装完以上工具后，如果 shell 提示 `command not found`，执行一次 `goenv rehash` 即可（见 [2.2 节](#22-goenv--管理-go-版本)）。
 
 #### 编辑器配置（VS Code / Cursor）
 

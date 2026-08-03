@@ -23,6 +23,19 @@ package main       // 这个文件是程序入口
 | 一个 `main` 包 | 可执行程序必须有一个 `package main`，其中包含 `func main()` |
 | 测试文件例外 | `*_test.go` 可以使用 `package xxx_test`（外部测试包） |
 
+> ⚠️ **常见坑：不要把 `.go` 文件名起得和子包目录名一样**
+> 
+> ```
+> // ❌ 危险——gopls 容易混淆
+> myproject/
+> ├── main.go           ← package main
+> ├── calculate.go      ← package main（文件名和下面的目录重名！）
+> └── calculate/
+>     └── calculate.go  ← package calculate
+> ```
+> 
+> 虽然 `go build` 能通过（因为 Go 按 `package` 声明而不是文件名来分组），但 IDE（gopls）在处理符号解析时容易把 `calculate.go`（文件）和 `calculate/`（目录/包）搞混，产生误报。**如果需要一个叫 `calculate` 的子包，就不要在根目录放一个叫 `calculate.go` 的文件。**
+
 ---
 
 ### 4.2 Import 导入
@@ -57,6 +70,56 @@ module github.com/yourname/my-project     ← 这是 import 的根路径
 // 导入本地包
 import "github.com/yourname/my-project/handler"    // 指向 ./handler/
 ```
+
+**举个具体例子：**
+
+```
+go-guide/                  ← 项目根目录（go.mod 声明 module go-guide）
+├── go.mod                 ← module go-guide
+├── main.go                ← package main，入口
+└── calculate/
+    └── calculate.go       ← package calculate，提供 Sum() 函数
+```
+
+```go
+// go.mod
+module go-guide              // ← 模块名不一定是 github.com/...，简单项目随便起
+
+go 1.25.0
+```
+
+```go
+// main.go
+package main
+
+import (
+    "fmt"
+    "go-guide/calculate"     // ← 本地包：<模块名>/<子包路径>
+)
+
+func main() {
+    fmt.Println(calculate.Sum(1, 2))   // 输出：3
+}
+```
+
+```go
+// calculate/calculate.go
+package calculate
+
+func Sum(nums ...int) int {
+    total := 0
+    for _, n := range nums {
+        total += n
+    }
+    return total
+}
+```
+
+这个例子里：
+- **模块名** 是 `go-guide`（`go mod init go-guide` 生成的）
+- **目录** 是 `calculate/`
+- **import 路径** 拼起来就是 `go-guide/calculate`
+- **调用时** 用包名 `calculate.Sum()`，不是目录名也不是模块名
 
 > ⚠️ **本地包的 import 路径由 module 名决定，不是文件系统的相对路径**。不能写 `import "./handler"`——Go 不允许相对 import。
 
@@ -111,8 +174,9 @@ import (
     // 使用: fmt.Println(...)
 
     // ② 别名导入 — 包名冲突或太长时使用
+    pb "github.com/myorg/my-project/api/v1/proto/user"
     myfmt "github.com/myorg/custom-fmt"
-    // 使用: myfmt.Println(...)
+    // 使用: pb.User{}, myfmt.Println(...)
 
     // ③ 导入到当前命名空间 — 谨慎使用，容易搞混
     . "github.com/something/utils"
