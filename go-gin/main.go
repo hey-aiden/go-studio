@@ -1,13 +1,8 @@
 package main
 
-import "github.com/gin-gonic/gin"
+import "gin-serve/router"
 
 func main() {
-	router := gin.Default()
-	router.GET("ping", func(c *gin.Context) {
-		c.JSON(200, gin.H{
-			"message": "pong",
-		})
-	})
-	router.Run()
+	r := router.SetupRouter()
+	r.Run(":8080")
 }

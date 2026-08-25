@@ -36,6 +36,31 @@ package main       // 这个文件是程序入口
 > 
 > 虽然 `go build` 能通过（因为 Go 按 `package` 声明而不是文件名来分组），但 IDE（gopls）在处理符号解析时容易把 `calculate.go`（文件）和 `calculate/`（目录/包）搞混，产生误报。**如果需要一个叫 `calculate` 的子包，就不要在根目录放一个叫 `calculate.go` 的文件。**
 
+#### 包名 vs 目录名：一定要一样吗？
+
+Go 编译器**不强制**包名与文件夹名相同——import 路径由文件夹名决定，代码中使用的是 package 名。但**强烈建议保持一致**，否则会让调用方困惑：
+
+```go
+// 假设目录叫 helper/，但 package 名叫 utils
+import "my-project/helper"   // import 路径跟着目录走
+
+func main() {
+    utils.DoSomething()      // 调用时却用 package 名——两套名字，谁看了都懵
+}
+```
+
+编译器不会报错，但 `go vet` 会提示，Go 风格指南也建议保持一致。
+
+**什么情况下才会不一致？** 只有少量合理场景：
+
+| 场景 | 目录名 | package 名 | 原因 |
+|------|--------|-----------|------|
+| 测试包 | `user/` | `user_test` | 外部测试包，不污染被测包的 namespace |
+| import 路径含版本号 | `v2/` | `mypkg` | 避免调用时写成 `v2.Func()`，用别名 `import v2 "pkg/v2"` |
+| 命令入口 | `cmd/server/` | `main` | `main` 包只能叫 `main`，不能叫 `server` |
+
+**结论：除非有明确的理由，否则让 package 名 = 目录名。**
+
 ---
 
 ### 4.2 Import 导入
